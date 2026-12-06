@@ -70,7 +70,17 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
 #qopts{display:grid;gap:clamp(8px,2vw,16px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));width:100%;max-width:calc(var(--cols,3) * 170px)}
 .qo{container-type:inline-size;aspect-ratio:1;border-radius:16px;border:4px solid var(--paper);color:#fff;cursor:pointer;padding:0;font:inherit;box-shadow:0 3px 0 #0002,0 8px 18px #0001;transition:opacity .3s,scale .3s}
 .qo span{font-size:50cqw}
-.qo.yes{box-shadow:0 0 0 5px var(--ok),0 8px 18px #0002;scale:1.06}
+.qo{position:relative}
+.qo.yes{box-shadow:0 0 0 6px var(--ok),0 8px 18px #0002;scale:1.08;animation:pop .6s cubic-bezier(.2,.8,.3,1.4);z-index:2}
+@keyframes pop{0%{scale:1}35%{scale:1.3;rotate:-6deg}65%{scale:.96;rotate:4deg}100%{scale:1.08;rotate:0deg}}
+.qo.bad{animation:nope .55s;box-shadow:0 0 0 6px #e63946,0 8px 18px #0002}
+@keyframes nope{0%,100%{translate:0}15%{translate:-12px}35%{translate:11px}55%{translate:-8px}75%{translate:5px}}
+.qo i{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;background:var(--c);pointer-events:none;animation:fly .9s ease-out forwards}
+.qo i:nth-child(3n){border-radius:3px;rotate:45deg}
+@keyframes fly{from{transform:translate(-50%,-50%) scale(1.2);opacity:1}to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.3);opacity:0}}
+.qt .spk{width:46%;height:46%}
+.qt.reveal{animation:pop .6s cubic-bezier(.2,.8,.3,1.4)}
+@media(prefers-reduced-motion:reduce){.qo.yes,.qo.bad,.qt.reveal{animation:none}}
 .qo.no{opacity:.2;scale:.9;cursor:default}
 .qo:focus-visible,.qt:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kind=chiffres]) .qc,body:not([data-kind=sons]) .qs{display:none!important}
@@ -143,8 +153,8 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kin
     <div class="row q-only">
       <label for="qmode">Consigne</label>
       <select id="qmode">
-        <option value="voir">Voir et entendre</option>
-        <option value="son">Entendre seulement (plus dur)</option>
+        <option value="cache" selected>Entendre seulement</option>
+        <option value="montre">Voir et entendre (plus facile)</option>
       </select>
       <label for="qmax" class="qc">Chiffres de 0 à</label>
       <select id="qmax" class="qc"><option value="3">3</option><option value="5">5</option><option value="9" selected>9</option><option value="10">10</option><option value="20">20</option></select>
@@ -315,7 +325,10 @@ const clip=item=>(kind==='lettres'?'l':kind==='sons'?'s':'n')+item.k;
 // ---------- préférences (pratique, jamais indispensable) ----------
 function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,qson:$('qson').value,sound}))}catch(e){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('memv-prefs')||'{}');
-  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson'])if(p[k])$(k).value=p[k];if(p.sound===false)sound=false}catch(e){}}
+  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson']){
+    const el=$(k),def=el.value;if(p[k])el.value=p[k];
+    if(!el.value)el.value=def; // valeur enregistrée qui n'existe plus : on garde le défaut
+  }if(p.sound===false)sound=false}catch(e){}}
 
 // ---------- jeu ----------
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -396,9 +409,12 @@ function newQuiz(){
   q={round:0,total:+$('qtotal').value||10,ok:0,first:true,target:null,locked:false};
   nextRound();
 }
+const SPK='<svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 function showTarget(reveal){
-  const t=q.target,hide=$('qmode').value==='son'&&!reveal;
-  $('qtarget').innerHTML=hide?'<span>?</span>':`<span>${label(t)}</span>`;
+  const t=q.target,hide=$('qmode').value!=='montre'&&!reveal;
+  $('qtarget').innerHTML=hide?SPK:`<span>${label(t)}</span>`;
+  $('qtarget').setAttribute('aria-label',hide?'Réécouter':`Réécouter : ${t.k}`);
+  if(reveal){$('qtarget').classList.remove('reveal');void $('qtarget').offsetWidth;$('qtarget').classList.add('reveal')}
   $('qtarget').style.background=hide?'linear-gradient(160deg,var(--card),var(--card2))':colorOf(t);
 }
 function nextRound(){
@@ -409,7 +425,8 @@ function nextRound(){
   q.target=t;
   const opts=shuffle([t,...shuffle(p.filter(x=>x!==t)).slice(0,n-1)]);
   showTarget(false);
-  $('qhint').textContent=$('qmode').value==='son'?'Écoute, et trouve la bonne carte. Touche le « ? » pour réécouter.':'Trouve la même carte. Touche-la en haut pour réécouter.';
+  $('qtarget').classList.remove('reveal');
+  $('qhint').textContent=$('qmode').value!=='montre'?'Écoute et trouve la bonne carte. Touche le haut-parleur pour réécouter.':'Trouve la même carte. Touche-la en haut pour réécouter.';
   $('qopts').style.setProperty('--cols',n<=4?n:3);
   $('qopts').innerHTML=opts.map(o=>`<button class="qo" type="button" data-k="${o.k}" style="background:${colorOf(o)}"><span>${label(o)}</span></button>`).join('');
   updateQuizStats();
@@ -420,16 +437,28 @@ function updateQuizStats(){
   $('p1').classList.remove('on');$('p2').classList.remove('on');
 }
 function answer(b){
-  if(q.locked||b.classList.contains('no'))return;
+  if(q.locked||b.classList.contains('no')||b.classList.contains('bad'))return;
   const item=SETS[kind].find(x=>x.k===b.dataset.k);
   play(clip(item));
   if(item===q.target){
     q.locked=true;if(q.first)q.ok++;
-    b.classList.add('yes');showTarget(true);updateQuizStats();
+    b.classList.add('yes');burst(b);showTarget(true);updateQuizStats();
     for(const o of $('qopts').children)if(o!==b)o.classList.add('no');
     setTimeout(()=>play('bravo'),800);
     setTimeout(nextRound,2100);
-  }else{q.first=false;b.classList.add('no')}
+  }else{
+    q.first=false;b.classList.add('bad');
+    setTimeout(()=>{b.classList.remove('bad');b.classList.add('no')},650);
+  }
+}
+function burst(b){ // petites étoiles qui jaillissent de la bonne carte
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cols=['#ffd84d','#fff','#2a9d8f','#ff6b5b','#3a86ff'];
+  for(let i=0;i<16;i++){
+    const d=document.createElement('i'),a=Math.PI*2*i/16+Math.random()*.4,r=70+Math.random()*60;
+    d.style.cssText=`--dx:${Math.cos(a)*r}px;--dy:${Math.sin(a)*r}px;--c:${cols[i%cols.length]};animation-delay:${Math.random()*80}ms`;
+    b.appendChild(d);setTimeout(()=>d.remove(),1100);
+  }
 }
 function finishQuiz(){
   $('wt').textContent='Bravo !';
