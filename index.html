@@ -89,14 +89,15 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
     <span class="pill" id="p1">Coups : 0</span>
     <span class="pill" id="p2">Paires : 0/0</span>
     <span class="sp"></span>
+    <button class="btn ghost" id="openSet" type="button" aria-expanded="false">Réglages</button>
     <button class="btn ghost" id="sound" aria-pressed="true">Son : oui</button>
     <button class="btn" id="again">Nouvelle partie</button>
   </div>
 
   <div id="board" aria-label="Plateau de jeu"></div>
 
-  <details class="panel">
-    <summary>Réglages</summary>
+  <section class="panel" id="settings" hidden aria-label="Réglages">
+    <div class="row" style="margin:0;justify-content:space-between"><b style="font-size:20px">Réglages</b><button class="btn" id="closeSet" type="button">Jouer</button></div>
     <div class="row">
       <label for="pairs">Nombre de paires</label>
       <select id="pairs">
@@ -139,7 +140,7 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
       </select>
     </div>
     <p class="muted" id="voiceNote">Les voix sont enregistrées dans le jeu : la même sur tous les appareils. Sur iPad ou iPhone, désactive le mode silencieux pour entendre le son.</p>
-  </details>
+  </section>
 </div>
 
 <section class="rec" id="rec" aria-label="Enregistrer ma voix">
@@ -326,7 +327,13 @@ function setKind(k){
 $('board').addEventListener('click',e=>{const c=e.target.closest('.c');if(c)flip(c)});
 $('t-chiffres').addEventListener('click',()=>setKind('chiffres'));
 $('t-lettres').addEventListener('click',()=>setKind('lettres'));
-$('again').addEventListener('click',newGame);
+function showSettings(on){
+  $('settings').hidden=!on;$('board').hidden=on;$('openSet').setAttribute('aria-expanded',String(on));
+  $('openSet').hidden=on;scrollTo(0,0);
+}
+$('openSet').addEventListener('click',()=>showSettings(true));
+$('closeSet').addEventListener('click',()=>showSettings(false));
+$('again').addEventListener('click',()=>{showSettings(false);newGame()});
 $('winAgain').addEventListener('click',newGame);
 for(const id of ['pairs','mode','casse','color'])$(id).addEventListener('change',()=>{savePrefs();newGame()});
 function paintSound(){$('sound').textContent=sound?'Son : oui':'Son : non';$('sound').setAttribute('aria-pressed',String(sound))}
