@@ -53,6 +53,20 @@ h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0;font-weight:800;flex
 select{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
 .muted{opacity:.75;font-size:15px}
 [hidden]{display:none!important}
+.rec{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;display:none}
+.rec.show{display:block}
+.rec p{max-width:70ch}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.rt{background:var(--soft);border-radius:16px;padding:10px;display:grid;gap:6px;text-align:center;align-content:start}
+.rt b{font-size:34px;line-height:1.1;font-weight:800}
+.rt b.phr{font-size:16px;line-height:1.3;min-height:42px;display:grid;place-items:center}
+.rt.ok{box-shadow:inset 0 0 0 3px var(--ok)}
+.rt.live{box-shadow:inset 0 0 0 3px var(--card);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.7}}
+.mini{min-height:44px;border-radius:12px;border:0;font-weight:700;cursor:pointer;background:var(--ink);color:var(--bg)}
+.mini.alt{background:var(--bg);color:var(--ink)}
+.rt.live .mini{background:var(--card);color:#fff}
+.mini:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .win{position:fixed;inset:0;background:#0007;display:none;place-items:center;padding:16px;z-index:5}
 .win.show{display:grid}
 .win div{background:var(--bg);border-radius:24px;padding:28px;text-align:center;max-width:420px;box-shadow:0 20px 60px #0005}
@@ -113,7 +127,9 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
         <option value="fr">Français</option>
         <option value="en">English</option>
         <option value="es">Español</option>
+        <option value="moi">Ma voix (enregistrée)</option>
       </select>
+      <button class="btn ghost" id="openRec" type="button">Enregistrer ma voix</button>
     </div>
     <div class="row">
       <label for="color">Couleurs</label>
@@ -125,6 +141,20 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
     <p class="muted" id="voiceNote">Les voix sont enregistrées dans le jeu : la même sur tous les appareils. Sur iPad ou iPhone, désactive le mode silencieux pour entendre le son.</p>
   </details>
 </div>
+
+<section class="rec" id="rec" aria-label="Enregistrer ma voix">
+  <div class="wrap">
+    <header><h1>Enregistrer ma voix</h1><button class="btn" id="closeRec" type="button">Terminé</button></header>
+    <p>Touche « Enregistrer », dis le chiffre ou la lettre comme à l'école (« bé », « double vé »…), puis touche « Stop », ou attends 3 secondes. Les cartes que tu n'as pas enregistrées gardent la voix de Thomas.</p>
+    <div class="row" style="margin:0 0 14px">
+      <span class="pill" id="recCount"></span>
+      <button class="btn ghost" id="wipe" type="button">Tout effacer</button>
+    </div>
+    <p class="muted">Les enregistrements restent sur cet appareil, dans ce navigateur : ils ne sont envoyés nulle part.</p>
+    <p class="muted" id="recMsg" role="status"></p>
+    <div class="rgrid" id="rgrid"></div>
+  </div>
+</section>
 
 <div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="wt">
   <div><h2 id="wt">Bravo !</h2><p id="wm"></p><button class="btn" id="winAgain">Rejouer</button></div>
@@ -149,6 +179,7 @@ function ctx(){
   return actx;
 }
 async function loadLang(l){
+  if(l==='moi'){loadMine();return loadLang('fr')}
   if(packs[l])return;packs[l]={};const c=ctx();if(!c)return;
   try{
     const [idx,ab]=await Promise.all([fetch(`audio/${l}.json`).then(r=>r.json()),fetch(`audio/${l}.wav`).then(r=>r.arrayBuffer())]);
@@ -156,10 +187,62 @@ async function loadLang(l){
     packs[l]={idx,buf};
   }catch(e){packs[l]=null}
 }
-function play(key){
-  if(!sound)return;const c=ctx(),p=packs[$('lang').value],seg=p&&p.idx&&p.idx[key];if(!c||!seg)return;
+function play(key,forceMine){
+  if(!sound&&!forceMine)return;const c=ctx();if(!c)return;
+  const l=$('lang').value;let buf,off,dur;
+  if((forceMine||l==='moi')&&mine[key])({buf,off,dur}=mine[key]);
+  else{const p=packs[l==='moi'?'fr':l],seg=p&&p.idx&&p.idx[key];if(!seg)return;buf=p.buf;[off,dur]=seg}
   try{if(cur)cur.stop()}catch(e){}
-  const s=c.createBufferSource();s.buffer=p.buf;s.connect(c.destination);s.start(0,seg[0],seg[1]);cur=s;
+  const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start(0,off,dur);cur=s;
+}
+
+// ---------- ma voix : enregistrements gardés dans ce navigateur (IndexedDB) ----------
+const PHR={bravo:'« Bravo ! »',fini:'« Bravo, tu as tout trouvé ! »',egalite:'« Égalité ! »',j1:'« Le joueur 1 a gagné ! »',j2:'« Le joueur 2 a gagné ! »'};
+const KEYS=[...Array(21).keys()].map(i=>({k:'n'+i,t:String(i)})).concat(Object.keys(LET).map(l=>({k:'l'+l,t:l})),Object.keys(PHR).map(k=>({k,t:PHR[k],p:true})));
+const mine={};let vdb=null,mineLoaded=false;
+const vdbReady=new Promise(res=>{try{const r=indexedDB.open('memory-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onsuccess=()=>{vdb=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+function vput(k,val){try{const s=vdb.transaction('v','readwrite').objectStore('v');val==null?s.delete(k):s.put(val,k)}catch(e){}}
+function vall(){return new Promise(res=>{const out={};try{const q=vdb.transaction('v').objectStore('v').openCursor();q.onsuccess=()=>{const c=q.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};q.onerror=()=>res(out)}catch(e){res(out)}})}
+function trim(buf){ // enlève le silence avant et après la voix
+  const d=buf.getChannelData(0),n=d.length,sr=buf.sampleRate;let max=0;for(let i=0;i<n;i++){const v=Math.abs(d[i]);if(v>max)max=v}
+  const th=Math.max(.015,max*.08);let a=0,b=n-1;while(a<n&&Math.abs(d[a])<th)a++;while(b>a&&Math.abs(d[b])<th)b--;
+  a=Math.max(0,a-.06*sr);b=Math.min(n,b+.15*sr);return {off:a/sr,dur:Math.max(.05,(b-a)/sr)};
+}
+async function decodeMine(k,ab){const c=ctx();if(!c)return;try{const buf=await new Promise((ok,ko)=>c.decodeAudioData(ab.slice(0),ok,ko));mine[k]={buf,...trim(buf)}}catch(e){}}
+async function loadMine(){
+  if(mineLoaded)return;mineLoaded=true;await vdbReady;if(!vdb)return;
+  const all=await vall();await Promise.all(Object.entries(all).map(([k,v])=>decodeMine(k,v.ab||v)));paintRec();
+}
+let stream=null,recr=null,recKey=null,recTimer=null;
+async function rec(k){
+  if(recr){const same=recKey===k;stopRec();if(same)return}
+  if(!window.MediaRecorder||!navigator.mediaDevices){$('recMsg').textContent="Ce navigateur ne sait pas enregistrer. Essaie Safari ou Chrome à jour.";return}
+  try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){$('recMsg').textContent="Le micro n'est pas accessible : autorise-le pour cette page. Le lien claude.ai bloque le micro, utilise le lien GitHub.";return}
+  ctx();$('recMsg').textContent='';
+  const chunks=[],r=new MediaRecorder(stream);recr=r;recKey=k;
+  r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  r.onstop=async()=>{
+    clearTimeout(recTimer);recr=null;recKey=null;
+    const ab=await new Blob(chunks,{type:r.mimeType||'audio/mp4'}).arrayBuffer();
+    await decodeMine(k,ab);
+    if(mine[k]){vput(k,{ab,type:r.mimeType});play(k,true)}else $('recMsg').textContent="Je n'ai pas réussi à lire cet enregistrement, réessaie.";
+    paintRec();
+  };
+  r.start();recTimer=setTimeout(stopRec,3000);paintRec();
+}
+function stopRec(){try{if(recr&&recr.state!=='inactive')recr.stop()}catch(e){}}
+function paintRec(){
+  const g=$('rgrid');
+  g.innerHTML=KEYS.map(x=>{const ok=!!mine[x.k],live=recKey===x.k;
+    return `<div class="rt${ok?' ok':''}${live?' live':''}"><b class="${x.p?'phr':''}">${x.t}</b><button class="mini" type="button" data-rec="${x.k}">${live?'Stop':ok?'Refaire':'Enregistrer'}</button>${ok&&!live?`<button class="mini alt" type="button" data-play="${x.k}">Écouter</button>`:''}</div>`}).join('');
+  $('recCount').textContent=`${KEYS.filter(x=>mine[x.k]).length}/${KEYS.length} enregistrés`;
+}
+function openRec(){ctx();loadMine();paintRec();$('rec').classList.add('show');$('rec').scrollTop=0}
+function closeRec(){
+  stopRec();$('rec').classList.remove('show');
+  try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;
+  if(Object.keys(mine).length&&$('lang').value!=='moi'){$('lang').value='moi';savePrefs()}
 }
 const clip=item=>(kind==='lettres'?'l':'n')+item.k;
 
@@ -249,6 +332,15 @@ $('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{cur&&cur.sto
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(SETS[h]&&h!==kind)setKind(h)});
 addEventListener('resize',()=>{if(deck.length)$('board').style.setProperty('--cols',cols(deck.length))});
 $('lang').addEventListener('change',()=>{savePrefs();loadLang($('lang').value)});
+$('openRec').addEventListener('click',openRec);
+$('closeRec').addEventListener('click',closeRec);
+$('rgrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rec)rec(b.dataset.rec);else if(b.dataset.play)play(b.dataset.play,true)});
+let wipeArmed=false;
+$('wipe').addEventListener('click',()=>{
+  if(!wipeArmed){wipeArmed=true;$('wipe').textContent='Sûr ? Toucher encore';setTimeout(()=>{wipeArmed=false;$('wipe').textContent='Tout effacer'},3000);return}
+  wipeArmed=false;$('wipe').textContent='Tout effacer';for(const k of Object.keys(mine)){delete mine[k];vput(k,null)}paintRec();
+});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('rec').classList.contains('show'))closeRec()});
 
 loadPrefs();paintSound();loadLang($('lang').value);
 const h=location.hash.slice(1);setKind(SETS[h]?h:'chiffres');
