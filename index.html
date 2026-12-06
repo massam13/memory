@@ -265,14 +265,16 @@ function newGame(){
   const set=SETS[kind];
   if(!$('pairs').value)$('pairs').value='6';
   const v=$('pairs').value,want=v==='all'?set.length:Math.min(+v||6,set.length);
-  const pick=shuffle(set.slice()).slice(0,want);
+  // chiffres : toujours à partir de 0 (6 paires = 0 à 5) ; lettres : tirées au hasard
+  const pick=kind==='chiffres'?set.slice(0,want):shuffle(set.slice()).slice(0,want);
+  for(const o of $('pairs').options){if(o.value==='all')continue;const n=+o.value;o.textContent=kind==='chiffres'?`${n} (0 à ${n-1})`:String(n)}
   const same=$('color').value==='same';
   deck=shuffle([...pick,...pick].map(p=>{const idx=set.indexOf(p);return {...p,col:same?'#2b6cb0':idx<COLORS.length?COLORS[idx]:`hsl(${Math.round(idx*137.5)%360} 70% 40%)`}}));
   open=[];lock=false;moves=0;found=0;player=0;score=[0,0];
   const b=$('board');b.style.setProperty('--cols',cols(deck.length));
   b.innerHTML=deck.map((c,i)=>`<button class="c" data-i="${i}" aria-label="Carte ${i+1}, face cachée"><div class="in"><div class="b"></div><div class="f" style="background:${c.col}">${label(c)}</div></div></button>`).join('');
   $('caseRow').hidden=kind!=='lettres';
-  $('optAll').textContent=`Toutes (${set.length})`;
+  $('optAll').textContent=kind==='chiffres'?`Toutes (0 à ${set.length-1})`:`Toutes (A à Z)`;
   updateStats();
 }
 function updateStats(){
