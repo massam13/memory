@@ -1,0 +1,4 @@
+.DS_Store
+ios/**/xcuserdata/
+ios/**/*.xcworkspace/xcuserdata/
+ios/build/

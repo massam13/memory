@@ -20,7 +20,7 @@
   --line:light-dark(#2b1d0e22,#fdf1df26);--ok:#2a9d8f;--focus:#1f6feb}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo 2",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
 button,select{font:inherit;color:inherit}
 .wrap{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,16px) 48px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:14px}
@@ -294,7 +294,7 @@ async function rec(k){
   if(recr){const same=recKey===k;stopRec();if(same)return}
   if(!window.MediaRecorder||!navigator.mediaDevices){$('recMsg').textContent="Ce navigateur ne sait pas enregistrer. Essaie Safari ou Chrome à jour.";return}
   try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
-  catch(e){$('recMsg').textContent="Le micro n'est pas accessible : autorise-le pour cette page. Le lien claude.ai bloque le micro, utilise le lien GitHub.";return}
+  catch(e){$('recMsg').textContent="Le micro n'est pas accessible : autorise-le dans les réglages de l'appareil, puis réessaie.";return}
   ctx();$('recMsg').textContent='';
   const chunks=[],r=new MediaRecorder(stream);recr=r;recKey=k;
   r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};

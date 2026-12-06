@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Memory qui parle</title>
+<style>
+/* VOICE: joyeux et simple, pour apprendre chiffres et lettres en jouant.
+   IDEA: des cartes de couleur posées sur la table, qui disent leur nom quand on les retourne.
+   PICTURE: le plateau lui-même, grand, sous un titre et deux onglets.
+   COLOUR and TYPE: jaune soleil, dos corail à pois, faces de couleurs vives ; Baloo 2 très gras.
+   LAYOUT: titre, onglets Chiffres / Lettres, compteurs, plateau, réglages repliés. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffd84d,#23162f);--ink:light-dark(#2b1d0e,#fdf1df);
+  --soft:light-dark(#fff3c4,#33223f);--card:#ff6b5b;--card2:#e2483a;--paper:#fffdf8;
+  --line:light-dark(#2b1d0e22,#fdf1df26);--ok:#2a9d8f;--focus:#1f6feb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,select{font:inherit;color:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,16px) 48px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:14px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0;font-weight:800;flex:1 1 auto}
+.tabs{display:flex;gap:8px;background:var(--soft);padding:5px;border-radius:16px}
+.tab{min-height:44px;padding:6px 18px;border-radius:12px;border:0;background:none;font-weight:800;font-size:18px;cursor:pointer}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.pill{background:var(--soft);border-radius:999px;padding:6px 14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill.on{outline:3px solid var(--card)}
+.sp{flex:1}
+.btn{min-height:44px;padding:8px 18px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn:focus-visible,.c:focus-visible,.tab:focus-visible,select:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#board{display:grid;gap:clamp(5px,1vw,12px);grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));max-width:calc(var(--cols,4) * 150px);margin:0 auto}
+.c{container-type:inline-size;aspect-ratio:1;perspective:900px;border:0;padding:0;background:none;cursor:pointer;border-radius:14px}
+.in{position:relative;width:100%;height:100%;transition:transform .45s cubic-bezier(.2,.8,.3,1.2);transform-style:preserve-3d}
+.c.up .in,.c.done .in{transform:rotateY(180deg)}
+.f,.b{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 3px 0 #0002,0 8px 18px #0001}
+.b{background:radial-gradient(circle at 25% 25%,#fff8 0 7%,transparent 8%) 0 0/28% 28%,linear-gradient(160deg,var(--card),var(--card2));border:4px solid var(--paper)}
+.f{transform:rotateY(180deg);border:4px solid var(--paper);display:grid;place-items:center;color:#fff;
+  font-weight:800;font-size:clamp(20px,9vw,96px);font-size:52cqw;line-height:1;text-shadow:0 3px 0 #0003;border-width:clamp(2px,3cqw,4px)}
+.b{border-width:clamp(2px,3cqw,4px)}
+.f small{position:absolute;bottom:6%;font-size:.3em;opacity:.9}
+.c.done .f{box-shadow:0 0 0 4px var(--ok),0 8px 18px #0002}
+.c.done{cursor:default}
+.c.miss .in{animation:shake .35s}
+@keyframes shake{25%{translate:-5px}75%{translate:5px}}
+.panel{margin-top:28px;background:var(--soft);border-radius:20px;padding:16px 18px}
+.panel summary{font-weight:700;cursor:pointer;min-height:32px}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}
+select{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.muted{opacity:.75;font-size:15px}
+[hidden]{display:none!important}
+/* pas de zoom au double-tap, pas de sélection ni de loupe sur iPad */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.c{transition:opacity .45s,scale .45s}
+.c.gone{opacity:0;scale:.6;pointer-events:none}
+/* Trouve le bon */
+#quiz{max-width:760px;margin:0 auto;display:grid;gap:clamp(14px,3vw,26px);justify-items:center}
+.qt{container-type:inline-size;width:min(44vw,220px);aspect-ratio:1;border-radius:22px;border:5px solid var(--paper);display:grid;place-items:center;color:#fff;cursor:pointer;position:relative;box-shadow:0 4px 0 #0002,0 12px 26px #0002;padding:0;font:inherit}
+.qt span,.qo span{font-weight:800;line-height:1;text-shadow:0 3px 0 #0003;position:relative;display:grid;place-items:center}
+.qt span{font-size:55cqw}
+.qt small,.qo small{font-size:.3em;margin-top:.1em}
+.qhint{margin:-6px 0 0;font-weight:700;opacity:.85;text-align:center}
+#qopts{display:grid;gap:clamp(8px,2vw,16px);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));width:100%;max-width:calc(var(--cols,3) * 170px)}
+.qo{container-type:inline-size;aspect-ratio:1;border-radius:16px;border:4px solid var(--paper);color:#fff;cursor:pointer;padding:0;font:inherit;box-shadow:0 3px 0 #0002,0 8px 18px #0001;transition:opacity .3s,scale .3s}
+.qo span{font-size:50cqw}
+.qo{position:relative}
+.qo.yes{box-shadow:0 0 0 6px var(--ok),0 8px 18px #0002;scale:1.08;animation:pop .6s cubic-bezier(.2,.8,.3,1.4);z-index:2}
+@keyframes pop{0%{scale:1}35%{scale:1.3;rotate:-6deg}65%{scale:.96;rotate:4deg}100%{scale:1.08;rotate:0deg}}
+.qo.bad{animation:nope .55s;box-shadow:0 0 0 6px #e63946,0 8px 18px #0002}
+@keyframes nope{0%,100%{translate:0}15%{translate:-12px}35%{translate:11px}55%{translate:-8px}75%{translate:5px}}
+.qo i{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;background:var(--c);pointer-events:none;animation:fly .9s ease-out forwards}
+.qo i:nth-child(3n){border-radius:3px;rotate:45deg}
+@keyframes fly{from{transform:translate(-50%,-50%) scale(1.2);opacity:1}to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.3);opacity:0}}
+.qt .spk{width:46%;height:46%}
+.qt.reveal{animation:pop .6s cubic-bezier(.2,.8,.3,1.4)}
+@media(prefers-reduced-motion:reduce){.qo.yes,.qo.bad,.qt.reveal{animation:none}}
+.qo.no{opacity:.2;scale:.9;cursor:default}
+.qo:focus-visible,.qt:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kind=chiffres]) .qc,body:not([data-kind=sons]) .qs{display:none!important}
+.tabs.game{background:var(--ink)}.tabs.game .tab{color:var(--bg)}.tabs.game .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.c,.qo{transition:none}}
+.rec{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;display:none}
+.rec.show{display:block}
+.rec p{max-width:70ch}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.rt{background:var(--soft);border-radius:16px;padding:10px;display:grid;gap:6px;text-align:center;align-content:start}
+.rt b{font-size:34px;line-height:1.1;font-weight:800}
+.rt b.phr{font-size:16px;line-height:1.3;min-height:42px;display:grid;place-items:center}
+.rt.ok{box-shadow:inset 0 0 0 3px var(--ok)}
+.rt.live{box-shadow:inset 0 0 0 3px var(--card);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.7}}
+.mini{min-height:44px;border-radius:12px;border:0;font-weight:700;cursor:pointer;background:var(--ink);color:var(--bg)}
+.mini.alt{background:var(--bg);color:var(--ink)}
+.rt.live .mini{background:var(--card);color:#fff}
+.mini:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.win{position:fixed;inset:0;background:#0007;display:none;place-items:center;padding:16px;z-index:5}
+.win.show{display:grid}
+.win div{background:var(--bg);border-radius:24px;padding:28px;text-align:center;max-width:420px;box-shadow:0 20px 60px #0005}
+.win h2{font-size:36px;line-height:1.05;margin:0 0 8px}
+.win p{margin:0 0 18px}
+@media(max-width:600px){.pill{padding:4px 10px;font-size:15px}.tab{padding:6px 12px}}
+@media(prefers-reduced-motion:reduce){.in{transition:none}.c.miss .in{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Memory qui parle</h1>
+    <div class="tabs game" role="tablist" aria-label="Jeu">
+      <button class="tab" role="tab" id="g-memory" aria-selected="true">Memory</button>
+      <button class="tab" role="tab" id="g-trouve" aria-selected="false">Trouve le bon</button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Chiffres ou lettres">
+      <button class="tab" role="tab" id="t-chiffres" aria-selected="true">Chiffres</button>
+      <button class="tab" role="tab" id="t-lettres" aria-selected="false">Lettres</button>
+      <button class="tab" role="tab" id="t-sons" aria-selected="false">Sons</button>
+    </div>
+  </header>
+  <div class="bar">
+    <span class="pill" id="p1">Coups : 0</span>
+    <span class="pill" id="p2">Paires : 0/0</span>
+    <span class="sp"></span>
+    <button class="btn ghost" id="openSet" type="button" aria-expanded="false">Réglages</button>
+    <button class="btn ghost" id="sound" aria-pressed="true">Son : oui</button>
+    <button class="btn" id="again">Nouvelle partie</button>
+  </div>
+
+  <div id="board" aria-label="Plateau de jeu"></div>
+
+  <section id="quiz" hidden aria-label="Trouve le bon">
+    <button class="qt" id="qtarget" type="button" aria-label="Réécouter"></button>
+    <p class="qhint" id="qhint"></p>
+    <div id="qopts"></div>
+  </section>
+
+  <section class="panel" id="settings" hidden aria-label="Réglages">
+    <div class="row" style="margin:0;justify-content:space-between"><b style="font-size:20px">Réglages</b><button class="btn" id="closeSet" type="button">Jouer</button></div>
+    <div class="row q-only">
+      <label for="qchoices">Nombre de choix</label>
+      <select id="qchoices">
+        <option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option>
+      </select>
+      <label for="qtotal">Questions</label>
+      <select id="qtotal"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select>
+    </div>
+    <div class="row q-only">
+      <label for="qmode">Consigne</label>
+      <select id="qmode">
+        <option value="cache" selected>Entendre seulement</option>
+        <option value="montre">Voir et entendre (plus facile)</option>
+      </select>
+      <label for="qmax" class="qc">Chiffres de 0 à</label>
+      <select id="qmax" class="qc"><option value="3">3</option><option value="5">5</option><option value="9" selected>9</option><option value="10">10</option><option value="20">20</option></select>
+    </div>
+    <div class="row m-only">
+      <label for="pairs">Nombre de paires</label>
+      <select id="pairs">
+        <option value="3">3 (tout petits)</option>
+        <option value="4">4</option>
+        <option value="6" selected>6</option>
+        <option value="8">8</option>
+        <option value="10">10</option>
+        <option value="12">12</option>
+        <option value="15">15</option>
+        <option value="20">20</option>
+        <option value="all" id="optAll">Toutes</option>
+      </select>
+      <label for="mode">Joueurs</label>
+      <select id="mode"><option value="1">1 joueur</option><option value="2">2 joueurs</option></select>
+    </div>
+    <div class="row qs">
+      <label for="qson">Sons</label>
+      <select id="qson"><option value="easy">Débutant (m, l, p, t, r, s avec a, i, o, u)</option><option value="all">Tous (ba, ca, dé, fe…)</option></select>
+    </div>
+    <div class="row" id="caseRow" hidden>
+      <label for="casse">Lettres</label>
+      <select id="casse">
+        <option value="up">Majuscules (A)</option>
+        <option value="low">Minuscules (a)</option>
+        <option value="both">Les deux (A a)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="lang">Langue de la voix</label>
+      <select id="lang">
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+        <option value="moi">Ma voix (enregistrée)</option>
+      </select>
+      <button class="btn ghost" id="openRec" type="button">Enregistrer ma voix</button>
+    </div>
+    <div class="row">
+      <label for="color">Couleurs</label>
+      <select id="color">
+        <option value="each">Une couleur par carte (plus facile)</option>
+        <option value="same">Toutes pareilles (il faut lire)</option>
+      </select>
+    </div>
+    <p class="muted" id="voiceNote">Les voix sont enregistrées dans le jeu : la même sur tous les appareils. Sur iPad ou iPhone, désactive le mode silencieux pour entendre le son.</p>
+  </section>
+</div>
+
+<section class="rec" id="rec" aria-label="Enregistrer ma voix">
+  <div class="wrap">
+    <header><h1>Enregistrer ma voix</h1><button class="btn" id="closeRec" type="button">Terminé</button></header>
+    <p>Touche « Enregistrer », dis le chiffre ou la lettre comme à l'école (« bé », « double vé »…), puis touche « Stop », ou attends 3 secondes. Les cartes que tu n'as pas enregistrées gardent la voix française du jeu.</p>
+    <div class="row" style="margin:0 0 14px">
+      <span class="pill" id="recCount"></span>
+      <button class="btn ghost" id="wipe" type="button">Tout effacer</button>
+    </div>
+    <p class="muted">Les enregistrements restent sur cet appareil, dans ce navigateur : ils ne sont envoyés nulle part.</p>
+    <p class="muted" id="recMsg" role="status"></p>
+    <div class="rgrid" id="rgrid"></div>
+  </div>
+</section>
+
+<div class="win" id="win" role="dialog" aria-modal="true" aria-labelledby="wt">
+  <div><h2 id="wt">Bravo !</h2><p id="wm"></p><button class="btn" id="winAgain">Rejouer</button></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const COLORS=['#e63946','#457b9d','#2a9d8f','#f4a261','#8338ec','#e9a100','#06a77d','#ef476f','#118ab2','#073b4c','#b5179e','#fb8500','#3a86ff','#6a994e','#9d4edd','#d62828'];
+const NUM=['zéro','un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf','vingt'];
+const LET={A:'a',B:'bé',C:'cé',D:'dé',E:'euh',F:'èf',G:'jé',H:'ache',I:'i',J:'ji',K:'ka',L:'èl',M:'èm',N:'èn',O:'o',P:'pé',Q:'ku',R:'èr',S:'èss',T:'té',U:'u',V:'vé',W:'double vé',X:'ix',Y:'i grec',Z:'zèd'};
+const SYL=[];for(const c of 'bcdflmnprstv')for(const v of ['a','e','i','o','u','é']){if(c==='c'&&'eié'.includes(v))continue;SYL.push(c+v)}
+const EASY=new Set('mlptrs'),EASYV=new Set(['a','i','o','u']);
+const SETS={
+  chiffres:NUM.map((w,i)=>({k:String(i),say:w})),
+  lettres:Object.keys(LET).map(l=>({k:l,say:LET[l]})),
+  sons:SYL.map(s=>({k:s,say:s}))
+};
+// sons : niveau « débutant » = m l p t r s avec a i o u
+function sonsPool(){return $('qson').value==='easy'?SETS.sons.filter(x=>EASY.has(x.k[0])&&EASYV.has(x.k[1])):SETS.sons}
+let kind='chiffres',sound=true,deck=[],open=[],lock=false,moves=0,found=0,player=0,score=[0,0];
+
+// ---------- voix enregistrées : un fichier par langue (audio/<langue>.wav) + index des extraits (audio/<langue>.json) ----------
+const AUDIO_V=4; // à augmenter quand les sons changent, pour éviter les vieux fichiers en cache
+let actx=null,cur=null;const packs={};
+function ctx(){
+  try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}
+  return actx;
+}
+async function loadLang(l){
+  if(l==='moi'){loadMine();return loadLang('fr')}
+  if(packs[l])return;packs[l]={};const c=ctx();if(!c)return;
+  try{
+    const [idx,ab]=await Promise.all([fetch(`audio/${l}.json?v=${AUDIO_V}`).then(r=>r.json()),fetch(`audio/${l}.wav?v=${AUDIO_V}`).then(r=>r.arrayBuffer())]);
+    const buf=await new Promise((ok,ko)=>c.decodeAudioData(ab,ok,ko));
+    packs[l]={idx:Object.fromEntries(Object.entries(idx).map(([k,v])=>[k.normalize('NFC'),v])),buf};
+  }catch(e){packs[l]=null}
+}
+function play(key,forceMine){
+  if(!sound&&!forceMine)return;const c=ctx();if(!c)return;
+  const l=$('lang').value;let buf,off,dur;
+  if((forceMine||l==='moi')&&mine[key])({buf,off,dur}=mine[key]);
+  else{
+    let p=packs[l==='moi'?'fr':l],seg=p&&p.idx&&p.idx[key];
+    if(!seg){p=packs.fr;seg=p&&p.idx&&p.idx[key]} // les syllabes n'existent qu'en français
+    if(!seg)return;buf=p.buf;[off,dur]=seg;
+  }
+  try{if(cur)cur.stop()}catch(e){}
+  const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start(0,off,dur);cur=s;
+}
+
+// ---------- ma voix : enregistrements gardés dans ce navigateur (IndexedDB) ----------
+const PHR={bravo:'« Bravo ! »',fini:'« Bravo, tu as tout trouvé ! »',egalite:'« Égalité ! »',j1:'« Le joueur 1 a gagné ! »',j2:'« Le joueur 2 a gagné ! »'};
+const KEYS=[...Array(21).keys()].map(i=>({k:'n'+i,t:String(i)})).concat(Object.keys(LET).map(l=>({k:'l'+l,t:l})),SYL.map(s=>({k:'s'+s,t:s})),Object.keys(PHR).map(k=>({k,t:PHR[k],p:true})));
+const mine={};let vdb=null,mineLoaded=false;
+const vdbReady=new Promise(res=>{try{const r=indexedDB.open('memory-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onsuccess=()=>{vdb=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+function vput(k,val){try{const s=vdb.transaction('v','readwrite').objectStore('v');val==null?s.delete(k):s.put(val,k)}catch(e){}}
+function vall(){return new Promise(res=>{const out={};try{const q=vdb.transaction('v').objectStore('v').openCursor();q.onsuccess=()=>{const c=q.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};q.onerror=()=>res(out)}catch(e){res(out)}})}
+function trim(buf){ // enlève le silence avant et après la voix
+  const d=buf.getChannelData(0),n=d.length,sr=buf.sampleRate;let max=0;for(let i=0;i<n;i++){const v=Math.abs(d[i]);if(v>max)max=v}
+  const th=Math.max(.015,max*.08);let a=0,b=n-1;while(a<n&&Math.abs(d[a])<th)a++;while(b>a&&Math.abs(d[b])<th)b--;
+  a=Math.max(0,a-.06*sr);b=Math.min(n,b+.15*sr);return {off:a/sr,dur:Math.max(.05,(b-a)/sr)};
+}
+async function decodeMine(k,ab){const c=ctx();if(!c)return;try{const buf=await new Promise((ok,ko)=>c.decodeAudioData(ab.slice(0),ok,ko));mine[k]={buf,...trim(buf)}}catch(e){}}
+async function loadMine(){
+  if(mineLoaded)return;mineLoaded=true;await vdbReady;if(!vdb)return;
+  const all=await vall();await Promise.all(Object.entries(all).map(([k,v])=>decodeMine(k,v.ab||v)));paintRec();
+}
+let stream=null,recr=null,recKey=null,recTimer=null;
+async function rec(k){
+  if(recr){const same=recKey===k;stopRec();if(same)return}
+  if(!window.MediaRecorder||!navigator.mediaDevices){$('recMsg').textContent="Ce navigateur ne sait pas enregistrer. Essaie Safari ou Chrome à jour.";return}
+  try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){$('recMsg').textContent="Le micro n'est pas accessible : autorise-le dans les réglages de l'appareil, puis réessaie.";return}
+  ctx();$('recMsg').textContent='';
+  const chunks=[],r=new MediaRecorder(stream);recr=r;recKey=k;
+  r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  r.onstop=async()=>{
+    clearTimeout(recTimer);recr=null;recKey=null;
+    const ab=await new Blob(chunks,{type:r.mimeType||'audio/mp4'}).arrayBuffer();
+    await decodeMine(k,ab);
+    if(mine[k]){vput(k,{ab,type:r.mimeType});play(k,true)}else $('recMsg').textContent="Je n'ai pas réussi à lire cet enregistrement, réessaie.";
+    paintRec();
+  };
+  r.start();recTimer=setTimeout(stopRec,3000);paintRec();
+}
+function stopRec(){try{if(recr&&recr.state!=='inactive')recr.stop()}catch(e){}}
+function paintRec(){
+  const g=$('rgrid');
+  g.innerHTML=KEYS.map(x=>{const ok=!!mine[x.k],live=recKey===x.k;
+    return `<div class="rt${ok?' ok':''}${live?' live':''}"><b class="${x.p?'phr':''}">${x.t}</b><button class="mini" type="button" data-rec="${x.k}">${live?'Stop':ok?'Refaire':'Enregistrer'}</button>${ok&&!live?`<button class="mini alt" type="button" data-play="${x.k}">Écouter</button>`:''}</div>`}).join('');
+  $('recCount').textContent=`${KEYS.filter(x=>mine[x.k]).length}/${KEYS.length} enregistrés`;
+}
+function openRec(){ctx();loadMine();paintRec();$('rec').classList.add('show');$('rec').scrollTop=0}
+function closeRec(){
+  stopRec();$('rec').classList.remove('show');
+  try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;
+  if(Object.keys(mine).length&&$('lang').value!=='moi'){$('lang').value='moi';savePrefs()}
+}
+const clip=item=>(kind==='lettres'?'l':kind==='sons'?'s':'n')+item.k;
+
+// ---------- préférences (pratique, jamais indispensable) ----------
+function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,qson:$('qson').value,sound}))}catch(e){}}
+function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('memv-prefs')||'{}');
+  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson']){
+    const el=$(k),def=el.value;if(p[k])el.value=p[k];
+    if(!el.value)el.value=def; // valeur enregistrée qui n'existe plus : on garde le défaut
+  }if(p.sound===false)sound=false}catch(e){}}
+
+// ---------- jeu ----------
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function cols(n){const narrow=innerWidth<600;if(n<=6)return 3;if(n<=8)return 4;if(n<=12)return narrow?3:4;if(n<=16)return 4;if(n<=20)return narrow?4:5;if(n<=30)return narrow?5:6;if(n<=42)return narrow?6:7;return narrow?6:8}
+function label(item){
+  if(kind==='chiffres')return item.k;
+  const c=$('casse').value,up=item.k.toUpperCase(),low=item.k.toLowerCase();
+  return c==='low'?low:c==='both'?`${up}<small>${low}</small>`:up;
+}
+function newGame(){
+  $('win').classList.remove('show');
+  const set=kind==='sons'?sonsPool():SETS[kind];
+  if(!$('pairs').value)$('pairs').value='6';
+  const v=$('pairs').value,want=v==='all'?set.length:Math.min(+v||6,set.length);
+  // chiffres : toujours à partir de 0 (6 paires = 0 à 5) ; lettres : tirées au hasard
+  const pick=kind==='chiffres'?set.slice(0,want):shuffle(set.slice()).slice(0,want);
+  for(const o of $('pairs').options){if(o.value==='all')continue;const n=+o.value;o.textContent=kind==='chiffres'?`${n} (0 à ${n-1})`:String(n)}
+  const same=$('color').value==='same';
+  deck=shuffle([...pick,...pick].map(p=>{const idx=set.indexOf(p);return {...p,col:same?'#2b6cb0':idx<COLORS.length?COLORS[idx]:`hsl(${Math.round(idx*137.5)%360} 70% 40%)`}}));
+  open=[];lock=false;moves=0;found=0;player=0;score=[0,0];
+  const b=$('board');b.style.setProperty('--cols',cols(deck.length));
+  b.innerHTML=deck.map((c,i)=>`<button class="c" data-i="${i}" aria-label="Carte ${i+1}, face cachée"><div class="in"><div class="b"></div><div class="f" style="background:${c.col}">${label(c)}</div></div></button>`).join('');
+  $('caseRow').hidden=kind==='chiffres';
+  $('optAll').textContent=kind==='chiffres'?`Toutes (0 à ${set.length-1})`:kind==='sons'?`Toutes (${set.length})`:`Toutes (A à Z)`;
+  updateStats();
+}
+function updateStats(){
+  if($('mode').value==='2'){
+    $('p1').textContent=`Joueur 1 : ${score[0]}`;$('p2').textContent=`Joueur 2 : ${score[1]}`;
+    $('p1').classList.toggle('on',player===0);$('p2').classList.toggle('on',player===1);
+  }else{
+    $('p1').textContent=`Coups : ${moves}`;$('p2').textContent=`Paires : ${found}/${deck.length/2}`;
+    $('p1').classList.remove('on');$('p2').classList.remove('on');
+  }
+}
+function flip(el){
+  if(lock||el.classList.contains('up')||el.classList.contains('done'))return;
+  const item=deck[el.dataset.i];
+  el.classList.add('up');el.setAttribute('aria-label',`Carte ${item.say}`);open.push(el);
+  play(clip(item));
+  if(open.length<2)return;
+  moves++;const [a,b]=open,da=deck[a.dataset.i],dbb=deck[b.dataset.i];
+  if(da.k===dbb.k){
+    found++;score[player]++;open=[];
+    setTimeout(()=>{a.classList.add('done');b.classList.add('done')},300);
+    setTimeout(()=>{for(const c of [a,b]){c.classList.add('gone');c.tabIndex=-1;c.setAttribute('aria-label','Paire trouvée')}},1100);
+    if(found<deck.length/2)setTimeout(()=>play('bravo'),900);
+    updateStats();
+    if(found===deck.length/2)setTimeout(finish,1200);
+  }else{
+    lock=true;
+    setTimeout(()=>{a.classList.add('miss');b.classList.add('miss')},700);
+    setTimeout(()=>{for(const c of [a,b]){c.classList.remove('up','miss');c.setAttribute('aria-label','Carte face cachée')}
+      open=[];lock=false;if($('mode').value==='2')player=1-player;updateStats()},1500);
+    updateStats();
+  }
+}
+function finish(){
+  if($('mode').value==='2'){
+    $('wt').textContent=score[0]===score[1]?'Égalité !':`Joueur ${score[0]>score[1]?1:2} gagne !`;
+    $('wm').textContent=`${score[0]} paires contre ${score[1]}.`;
+  }else{
+    $('wt').textContent='Bravo !';
+    $('wm').textContent=`Toutes les paires trouvées en ${moves} coups.`;
+  }
+  play($('mode').value==='2'?(score[0]===score[1]?'egalite':score[0]>score[1]?'j1':'j2'):'fini');
+  $('win').classList.add('show');$('winAgain').focus();
+}
+// ---------- Trouve le bon : un chiffre ou une lettre, et N choix ----------
+let game='memory',q={round:0,total:10,ok:0,first:true,target:null,locked:false};
+function colorOf(item){
+  const idx=SETS[kind].indexOf(item);
+  return $('color').value==='same'?'#2b6cb0':idx<COLORS.length?COLORS[idx]:`hsl(${Math.round(idx*137.5)%360} 70% 40%)`;
+}
+function pool(){return kind==='chiffres'?SETS.chiffres.slice(0,+$('qmax').value+1):kind==='sons'?sonsPool():SETS.lettres}
+function newQuiz(){
+  $('win').classList.remove('show');
+  q={round:0,total:+$('qtotal').value||10,ok:0,first:true,target:null,locked:false};
+  nextRound();
+}
+const SPK='<svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+function showTarget(reveal){
+  const t=q.target,hide=$('qmode').value!=='montre'&&!reveal;
+  $('qtarget').innerHTML=hide?SPK:`<span>${label(t)}</span>`;
+  $('qtarget').setAttribute('aria-label',hide?'Réécouter':`Réécouter : ${t.k}`);
+  if(reveal){$('qtarget').classList.remove('reveal');void $('qtarget').offsetWidth;$('qtarget').classList.add('reveal')}
+  $('qtarget').style.background=hide?'linear-gradient(160deg,var(--card),var(--card2))':colorOf(t);
+}
+function nextRound(){
+  if(q.round>=q.total)return finishQuiz();
+  q.round++;q.first=true;q.locked=false;
+  const p=pool(),n=Math.min(+$('qchoices').value,p.length);
+  let t;do{t=p[Math.floor(Math.random()*p.length)]}while(p.length>1&&t===q.target);
+  q.target=t;
+  const opts=shuffle([t,...shuffle(p.filter(x=>x!==t)).slice(0,n-1)]);
+  showTarget(false);
+  $('qtarget').classList.remove('reveal');
+  $('qhint').textContent=$('qmode').value!=='montre'?'Écoute et trouve la bonne carte. Touche le haut-parleur pour réécouter.':'Trouve la même carte. Touche-la en haut pour réécouter.';
+  $('qopts').style.setProperty('--cols',n<=4?n:3);
+  $('qopts').innerHTML=opts.map(o=>`<button class="qo" type="button" data-k="${o.k}" style="background:${colorOf(o)}"><span>${label(o)}</span></button>`).join('');
+  updateQuizStats();
+  setTimeout(()=>play(clip(t)),300);
+}
+function updateQuizStats(){
+  $('p1').textContent=`Question ${q.round}/${q.total}`;$('p2').textContent=`Réussis : ${q.ok}`;
+  $('p1').classList.remove('on');$('p2').classList.remove('on');
+}
+function answer(b){
+  if(q.locked||b.classList.contains('no')||b.classList.contains('bad'))return;
+  const item=SETS[kind].find(x=>x.k===b.dataset.k);
+  play(clip(item));
+  if(item===q.target){
+    q.locked=true;if(q.first)q.ok++;
+    b.classList.add('yes');burst(b);showTarget(true);updateQuizStats();
+    for(const o of $('qopts').children)if(o!==b)o.classList.add('no');
+    setTimeout(()=>play('bravo'),800);
+    setTimeout(nextRound,2100);
+  }else{
+    q.first=false;b.classList.add('bad');
+    setTimeout(()=>{b.classList.remove('bad');b.classList.add('no')},650);
+  }
+}
+function burst(b){ // petites étoiles qui jaillissent de la bonne carte
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cols=['#ffd84d','#fff','#2a9d8f','#ff6b5b','#3a86ff'];
+  for(let i=0;i<16;i++){
+    const d=document.createElement('i'),a=Math.PI*2*i/16+Math.random()*.4,r=70+Math.random()*60;
+    d.style.cssText=`--dx:${Math.cos(a)*r}px;--dy:${Math.sin(a)*r}px;--c:${cols[i%cols.length]};animation-delay:${Math.random()*80}ms`;
+    b.appendChild(d);setTimeout(()=>d.remove(),1100);
+  }
+}
+function finishQuiz(){
+  $('wt').textContent='Bravo !';
+  $('wm').textContent=`${q.ok} sur ${q.total} trouvés du premier coup.`;
+  play('fini');$('win').classList.add('show');$('winAgain').focus();
+}
+function restart(){game==='trouve'?newQuiz():newGame()}
+
+// ---------- navigation : #chiffres, #lettres, #trouve-chiffres, #trouve-lettres ----------
+function apply(g,k){
+  game=g;kind=k;document.body.dataset.game=g;document.body.dataset.kind=k;
+  for(const t of ['chiffres','lettres','sons'])$('t-'+t).setAttribute('aria-selected',String(t===k));
+  for(const t of ['memory','trouve'])$('g-'+t).setAttribute('aria-selected',String(t===g));
+  $('title').textContent=g==='trouve'?'Trouve le bon':'Memory qui parle';
+  const hash=(g==='trouve'?'trouve-':'')+k;
+  if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash);
+  $('caseRow').hidden=k==='chiffres';
+  showSettings(false);
+  newGame(); // prépare aussi le plateau memory et les libellés des réglages
+  if(g==='trouve')newQuiz();
+}
+function route(){
+  const h=location.hash.slice(1),g=h.startsWith('trouve-')?'trouve':h?'memory':game,k=h.replace('trouve-','');
+  apply(g,SETS[k]?k:kind);
+}
+function setKind(k){apply(game,k)}
+
+// ---------- événements ----------
+$('board').addEventListener('click',e=>{const c=e.target.closest('.c');if(c)flip(c)});
+$('t-chiffres').addEventListener('click',()=>setKind('chiffres'));
+$('t-lettres').addEventListener('click',()=>setKind('lettres'));
+$('t-sons').addEventListener('click',()=>setKind('sons'));
+function showSettings(on){
+  $('settings').hidden=!on;$('board').hidden=on||game!=='memory';$('quiz').hidden=on||game!=='trouve';
+  $('openSet').setAttribute('aria-expanded',String(on));$('openSet').hidden=on;scrollTo(0,0);
+}
+$('g-memory').addEventListener('click',()=>apply('memory',kind));
+$('g-trouve').addEventListener('click',()=>apply('trouve',kind));
+$('qopts').addEventListener('click',e=>{const b=e.target.closest('.qo');if(b)answer(b)});
+$('qtarget').addEventListener('click',()=>{if(q.target)play(clip(q.target))});
+$('openSet').addEventListener('click',()=>showSettings(true));
+$('closeSet').addEventListener('click',()=>showSettings(false));
+$('again').addEventListener('click',()=>{showSettings(false);restart()});
+$('winAgain').addEventListener('click',restart);
+for(const id of ['pairs','mode','casse','color','qchoices','qtotal','qmode','qmax','qson'])$(id).addEventListener('change',()=>{savePrefs();restart()});
+function paintSound(){$('sound').textContent=sound?'Son : oui':'Son : non';$('sound').setAttribute('aria-pressed',String(sound))}
+$('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{cur&&cur.stop()}catch(e){};paintSound();savePrefs()});
+addEventListener('hashchange',route);
+// bloque le zoom à deux doigts (Safari ignore user-scalable=no) ; le double-tap est bloqué par touch-action:manipulation
+for(const ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+addEventListener('resize',()=>{if(deck.length)$('board').style.setProperty('--cols',cols(deck.length))});
+$('lang').addEventListener('change',()=>{savePrefs();loadLang($('lang').value)});
+$('openRec').addEventListener('click',openRec);
+$('closeRec').addEventListener('click',closeRec);
+$('rgrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rec)rec(b.dataset.rec);else if(b.dataset.play)play(b.dataset.play,true)});
+let wipeArmed=false;
+$('wipe').addEventListener('click',()=>{
+  if(!wipeArmed){wipeArmed=true;$('wipe').textContent='Sûr ? Toucher encore';setTimeout(()=>{wipeArmed=false;$('wipe').textContent='Tout effacer'},3000);return}
+  wipeArmed=false;$('wipe').textContent='Tout effacer';for(const k of Object.keys(mine)){delete mine[k];vput(k,null)}paintRec();
+});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('rec').classList.contains('show'))closeRec()});
+
+loadPrefs();paintSound();loadLang($('lang').value);
+route();
+}
+</script>
+</body>
+</html>
