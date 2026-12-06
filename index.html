@@ -108,7 +108,7 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
         <option value="12">12</option>
         <option value="15">15</option>
         <option value="20">20</option>
-        <option value="26" id="optAll">Toutes (26)</option>
+        <option value="all" id="optAll">Toutes</option>
       </select>
       <label for="mode">Joueurs</label>
       <select id="mode"><option value="1">1 joueur</option><option value="2">2 joueurs</option></select>
@@ -145,7 +145,7 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
 <section class="rec" id="rec" aria-label="Enregistrer ma voix">
   <div class="wrap">
     <header><h1>Enregistrer ma voix</h1><button class="btn" id="closeRec" type="button">Terminé</button></header>
-    <p>Touche « Enregistrer », dis le chiffre ou la lettre comme à l'école (« bé », « double vé »…), puis touche « Stop », ou attends 3 secondes. Les cartes que tu n'as pas enregistrées gardent la voix de Thomas.</p>
+    <p>Touche « Enregistrer », dis le chiffre ou la lettre comme à l'école (« bé », « double vé »…), puis touche « Stop », ou attends 3 secondes. Les cartes que tu n'as pas enregistrées gardent la voix française du jeu.</p>
     <div class="row" style="margin:0 0 14px">
       <span class="pill" id="recCount"></span>
       <button class="btn ghost" id="wipe" type="button">Tout effacer</button>
@@ -261,7 +261,9 @@ function label(item){
 }
 function newGame(){
   $('win').classList.remove('show');
-  const set=SETS[kind],want=Math.min(+$('pairs').value,set.length);
+  const set=SETS[kind];
+  if(!$('pairs').value)$('pairs').value='6';
+  const v=$('pairs').value,want=v==='all'?set.length:Math.min(+v||6,set.length);
   const pick=shuffle(set.slice()).slice(0,want);
   const same=$('color').value==='same';
   deck=shuffle([...pick,...pick].map(p=>{const idx=set.indexOf(p);return {...p,col:same?'#2b6cb0':idx<COLORS.length?COLORS[idx]:`hsl(${Math.round(idx*137.5)%360} 70% 40%)`}}));
@@ -269,7 +271,7 @@ function newGame(){
   const b=$('board');b.style.setProperty('--cols',cols(deck.length));
   b.innerHTML=deck.map((c,i)=>`<button class="c" data-i="${i}" aria-label="Carte ${i+1}, face cachée"><div class="in"><div class="b"></div><div class="f" style="background:${c.col}">${label(c)}</div></div></button>`).join('');
   $('caseRow').hidden=kind!=='lettres';
-  $('optAll').value=String(set.length);$('optAll').textContent=`Toutes (${set.length})`;
+  $('optAll').textContent=`Toutes (${set.length})`;
   updateStats();
 }
 function updateStats(){
