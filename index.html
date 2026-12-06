@@ -2,7 +2,9 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Memory qui parle</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
@@ -53,6 +55,9 @@ h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0;font-weight:800;flex
 select{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
 .muted{opacity:.75;font-size:15px}
 [hidden]{display:none!important}
+/* pas de zoom au double-tap, pas de sélection ni de loupe sur iPad */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .c{transition:opacity .45s,scale .45s}
 .c.gone{opacity:0;scale:.6;pointer-events:none}
 /* Trouve le bon */
@@ -68,7 +73,7 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
 .qo.yes{box-shadow:0 0 0 5px var(--ok),0 8px 18px #0002;scale:1.06}
 .qo.no{opacity:.2;scale:.9;cursor:default}
 .qo:focus-visible,.qt:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body[data-kind=lettres] .qc{display:none!important}
+body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kind=chiffres]) .qc,body:not([data-kind=sons]) .qs{display:none!important}
 .tabs.game{background:var(--ink)}.tabs.game .tab{color:var(--bg)}.tabs.game .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.c,.qo{transition:none}}
 .rec{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;display:none}
@@ -105,6 +110,7 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body[data-kind=let
     <div class="tabs" role="tablist" aria-label="Chiffres ou lettres">
       <button class="tab" role="tab" id="t-chiffres" aria-selected="true">Chiffres</button>
       <button class="tab" role="tab" id="t-lettres" aria-selected="false">Lettres</button>
+      <button class="tab" role="tab" id="t-sons" aria-selected="false">Sons</button>
     </div>
   </header>
   <div class="bar">
@@ -159,6 +165,10 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body[data-kind=let
       <label for="mode">Joueurs</label>
       <select id="mode"><option value="1">1 joueur</option><option value="2">2 joueurs</option></select>
     </div>
+    <div class="row qs">
+      <label for="qson">Sons</label>
+      <select id="qson"><option value="easy">Débutant (m, l, p, t, r, s avec a, i, o, u)</option><option value="all">Tous (ba, ca, dé, fe…)</option></select>
+    </div>
     <div class="row" id="caseRow" hidden>
       <label for="casse">Lettres</label>
       <select id="casse">
@@ -212,13 +222,19 @@ const $=id=>document.getElementById(id);
 const COLORS=['#e63946','#457b9d','#2a9d8f','#f4a261','#8338ec','#e9a100','#06a77d','#ef476f','#118ab2','#073b4c','#b5179e','#fb8500','#3a86ff','#6a994e','#9d4edd','#d62828'];
 const NUM=['zéro','un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf','vingt'];
 const LET={A:'a',B:'bé',C:'cé',D:'dé',E:'euh',F:'èf',G:'jé',H:'ache',I:'i',J:'ji',K:'ka',L:'èl',M:'èm',N:'èn',O:'o',P:'pé',Q:'ku',R:'èr',S:'èss',T:'té',U:'u',V:'vé',W:'double vé',X:'ix',Y:'i grec',Z:'zèd'};
+const SYL=[];for(const c of 'bcdflmnprstv')for(const v of ['a','e','i','o','u','é']){if(c==='c'&&'eié'.includes(v))continue;SYL.push(c+v)}
+const EASY=new Set('mlptrs'),EASYV=new Set(['a','i','o','u']);
 const SETS={
   chiffres:NUM.map((w,i)=>({k:String(i),say:w})),
-  lettres:Object.keys(LET).map(l=>({k:l,say:LET[l]}))
+  lettres:Object.keys(LET).map(l=>({k:l,say:LET[l]})),
+  sons:SYL.map(s=>({k:s,say:s}))
 };
+// sons : niveau « débutant » = m l p t r s avec a i o u
+function sonsPool(){return $('qson').value==='easy'?SETS.sons.filter(x=>EASY.has(x.k[0])&&EASYV.has(x.k[1])):SETS.sons}
 let kind='chiffres',sound=true,deck=[],open=[],lock=false,moves=0,found=0,player=0,score=[0,0];
 
 // ---------- voix enregistrées : un fichier par langue (audio/<langue>.wav) + index des extraits (audio/<langue>.json) ----------
+const AUDIO_V=4; // à augmenter quand les sons changent, pour éviter les vieux fichiers en cache
 let actx=null,cur=null;const packs={};
 function ctx(){
   try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}
@@ -228,23 +244,27 @@ async function loadLang(l){
   if(l==='moi'){loadMine();return loadLang('fr')}
   if(packs[l])return;packs[l]={};const c=ctx();if(!c)return;
   try{
-    const [idx,ab]=await Promise.all([fetch(`audio/${l}.json`).then(r=>r.json()),fetch(`audio/${l}.wav`).then(r=>r.arrayBuffer())]);
+    const [idx,ab]=await Promise.all([fetch(`audio/${l}.json?v=${AUDIO_V}`).then(r=>r.json()),fetch(`audio/${l}.wav?v=${AUDIO_V}`).then(r=>r.arrayBuffer())]);
     const buf=await new Promise((ok,ko)=>c.decodeAudioData(ab,ok,ko));
-    packs[l]={idx,buf};
+    packs[l]={idx:Object.fromEntries(Object.entries(idx).map(([k,v])=>[k.normalize('NFC'),v])),buf};
   }catch(e){packs[l]=null}
 }
 function play(key,forceMine){
   if(!sound&&!forceMine)return;const c=ctx();if(!c)return;
   const l=$('lang').value;let buf,off,dur;
   if((forceMine||l==='moi')&&mine[key])({buf,off,dur}=mine[key]);
-  else{const p=packs[l==='moi'?'fr':l],seg=p&&p.idx&&p.idx[key];if(!seg)return;buf=p.buf;[off,dur]=seg}
+  else{
+    let p=packs[l==='moi'?'fr':l],seg=p&&p.idx&&p.idx[key];
+    if(!seg){p=packs.fr;seg=p&&p.idx&&p.idx[key]} // les syllabes n'existent qu'en français
+    if(!seg)return;buf=p.buf;[off,dur]=seg;
+  }
   try{if(cur)cur.stop()}catch(e){}
   const s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);s.start(0,off,dur);cur=s;
 }
 
 // ---------- ma voix : enregistrements gardés dans ce navigateur (IndexedDB) ----------
 const PHR={bravo:'« Bravo ! »',fini:'« Bravo, tu as tout trouvé ! »',egalite:'« Égalité ! »',j1:'« Le joueur 1 a gagné ! »',j2:'« Le joueur 2 a gagné ! »'};
-const KEYS=[...Array(21).keys()].map(i=>({k:'n'+i,t:String(i)})).concat(Object.keys(LET).map(l=>({k:'l'+l,t:l})),Object.keys(PHR).map(k=>({k,t:PHR[k],p:true})));
+const KEYS=[...Array(21).keys()].map(i=>({k:'n'+i,t:String(i)})).concat(Object.keys(LET).map(l=>({k:'l'+l,t:l})),SYL.map(s=>({k:'s'+s,t:s})),Object.keys(PHR).map(k=>({k,t:PHR[k],p:true})));
 const mine={};let vdb=null,mineLoaded=false;
 const vdbReady=new Promise(res=>{try{const r=indexedDB.open('memory-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onsuccess=()=>{vdb=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
 function vput(k,val){try{const s=vdb.transaction('v','readwrite').objectStore('v');val==null?s.delete(k):s.put(val,k)}catch(e){}}
@@ -290,24 +310,24 @@ function closeRec(){
   try{if(stream)stream.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;
   if(Object.keys(mine).length&&$('lang').value!=='moi'){$('lang').value='moi';savePrefs()}
 }
-const clip=item=>(kind==='lettres'?'l':'n')+item.k;
+const clip=item=>(kind==='lettres'?'l':kind==='sons'?'s':'n')+item.k;
 
 // ---------- préférences (pratique, jamais indispensable) ----------
-function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,sound}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,qson:$('qson').value,sound}))}catch(e){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('memv-prefs')||'{}');
-  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax'])if(p[k])$(k).value=p[k];if(p.sound===false)sound=false}catch(e){}}
+  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson'])if(p[k])$(k).value=p[k];if(p.sound===false)sound=false}catch(e){}}
 
 // ---------- jeu ----------
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function cols(n){const narrow=innerWidth<600;if(n<=6)return 3;if(n<=8)return 4;if(n<=12)return narrow?3:4;if(n<=16)return 4;if(n<=20)return narrow?4:5;if(n<=30)return narrow?5:6;if(n<=42)return narrow?6:7;return narrow?6:8}
 function label(item){
-  if(kind!=='lettres')return item.k;
-  const c=$('casse').value;
-  return c==='low'?item.k.toLowerCase():c==='both'?`${item.k}<small>${item.k.toLowerCase()}</small>`:item.k;
+  if(kind==='chiffres')return item.k;
+  const c=$('casse').value,up=item.k.toUpperCase(),low=item.k.toLowerCase();
+  return c==='low'?low:c==='both'?`${up}<small>${low}</small>`:up;
 }
 function newGame(){
   $('win').classList.remove('show');
-  const set=SETS[kind];
+  const set=kind==='sons'?sonsPool():SETS[kind];
   if(!$('pairs').value)$('pairs').value='6';
   const v=$('pairs').value,want=v==='all'?set.length:Math.min(+v||6,set.length);
   // chiffres : toujours à partir de 0 (6 paires = 0 à 5) ; lettres : tirées au hasard
@@ -318,8 +338,8 @@ function newGame(){
   open=[];lock=false;moves=0;found=0;player=0;score=[0,0];
   const b=$('board');b.style.setProperty('--cols',cols(deck.length));
   b.innerHTML=deck.map((c,i)=>`<button class="c" data-i="${i}" aria-label="Carte ${i+1}, face cachée"><div class="in"><div class="b"></div><div class="f" style="background:${c.col}">${label(c)}</div></div></button>`).join('');
-  $('caseRow').hidden=kind!=='lettres';
-  $('optAll').textContent=kind==='chiffres'?`Toutes (0 à ${set.length-1})`:`Toutes (A à Z)`;
+  $('caseRow').hidden=kind==='chiffres';
+  $('optAll').textContent=kind==='chiffres'?`Toutes (0 à ${set.length-1})`:kind==='sons'?`Toutes (${set.length})`:`Toutes (A à Z)`;
   updateStats();
 }
 function updateStats(){
@@ -370,7 +390,7 @@ function colorOf(item){
   const idx=SETS[kind].indexOf(item);
   return $('color').value==='same'?'#2b6cb0':idx<COLORS.length?COLORS[idx]:`hsl(${Math.round(idx*137.5)%360} 70% 40%)`;
 }
-function pool(){return kind==='chiffres'?SETS.chiffres.slice(0,+$('qmax').value+1):SETS.lettres}
+function pool(){return kind==='chiffres'?SETS.chiffres.slice(0,+$('qmax').value+1):kind==='sons'?sonsPool():SETS.lettres}
 function newQuiz(){
   $('win').classList.remove('show');
   q={round:0,total:+$('qtotal').value||10,ok:0,first:true,target:null,locked:false};
@@ -421,12 +441,12 @@ function restart(){game==='trouve'?newQuiz():newGame()}
 // ---------- navigation : #chiffres, #lettres, #trouve-chiffres, #trouve-lettres ----------
 function apply(g,k){
   game=g;kind=k;document.body.dataset.game=g;document.body.dataset.kind=k;
-  for(const t of ['chiffres','lettres'])$('t-'+t).setAttribute('aria-selected',String(t===k));
+  for(const t of ['chiffres','lettres','sons'])$('t-'+t).setAttribute('aria-selected',String(t===k));
   for(const t of ['memory','trouve'])$('g-'+t).setAttribute('aria-selected',String(t===g));
   $('title').textContent=g==='trouve'?'Trouve le bon':'Memory qui parle';
   const hash=(g==='trouve'?'trouve-':'')+k;
   if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash);
-  $('caseRow').hidden=k!=='lettres';
+  $('caseRow').hidden=k==='chiffres';
   showSettings(false);
   newGame(); // prépare aussi le plateau memory et les libellés des réglages
   if(g==='trouve')newQuiz();
@@ -441,6 +461,7 @@ function setKind(k){apply(game,k)}
 $('board').addEventListener('click',e=>{const c=e.target.closest('.c');if(c)flip(c)});
 $('t-chiffres').addEventListener('click',()=>setKind('chiffres'));
 $('t-lettres').addEventListener('click',()=>setKind('lettres'));
+$('t-sons').addEventListener('click',()=>setKind('sons'));
 function showSettings(on){
   $('settings').hidden=!on;$('board').hidden=on||game!=='memory';$('quiz').hidden=on||game!=='trouve';
   $('openSet').setAttribute('aria-expanded',String(on));$('openSet').hidden=on;scrollTo(0,0);
@@ -453,10 +474,13 @@ $('openSet').addEventListener('click',()=>showSettings(true));
 $('closeSet').addEventListener('click',()=>showSettings(false));
 $('again').addEventListener('click',()=>{showSettings(false);restart()});
 $('winAgain').addEventListener('click',restart);
-for(const id of ['pairs','mode','casse','color','qchoices','qtotal','qmode','qmax'])$(id).addEventListener('change',()=>{savePrefs();restart()});
+for(const id of ['pairs','mode','casse','color','qchoices','qtotal','qmode','qmax','qson'])$(id).addEventListener('change',()=>{savePrefs();restart()});
 function paintSound(){$('sound').textContent=sound?'Son : oui':'Son : non';$('sound').setAttribute('aria-pressed',String(sound))}
 $('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{cur&&cur.stop()}catch(e){};paintSound();savePrefs()});
 addEventListener('hashchange',route);
+// bloque le zoom à deux doigts (Safari ignore user-scalable=no) ; le double-tap est bloqué par touch-action:manipulation
+for(const ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
 addEventListener('resize',()=>{if(deck.length)$('board').style.setProperty('--cols',cols(deck.length))});
 $('lang').addEventListener('change',()=>{savePrefs();loadLang($('lang').value)});
 $('openRec').addEventListener('click',openRec);
