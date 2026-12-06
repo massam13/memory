@@ -52,6 +52,7 @@ h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0;font-weight:800;flex
 .row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}
 select{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
 .muted{opacity:.75;font-size:15px}
+[hidden]{display:none!important}
 .win{position:fixed;inset:0;background:#0007;display:none;place-items:center;padding:16px;z-index:5}
 .win.show{display:grid}
 .win div{background:var(--bg);border-radius:24px;padding:28px;text-align:center;max-width:420px;box-shadow:0 20px 60px #0005}
@@ -107,13 +108,21 @@ select{min-height:44px;border-radius:12px;border:2px solid var(--line);backgroun
       </select>
     </div>
     <div class="row">
+      <label for="lang">Langue de la voix</label>
+      <select id="lang">
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+    </div>
+    <div class="row">
       <label for="color">Couleurs</label>
       <select id="color">
         <option value="each">Une couleur par carte (plus facile)</option>
         <option value="same">Toutes pareilles (il faut lire)</option>
       </select>
     </div>
-    <p class="muted" id="voiceNote">La voix utilise celle de ton appareil. Sur iPad, vérifie que le bouton silencieux est désactivé.</p>
+    <p class="muted" id="voiceNote">Les voix sont enregistrées dans le jeu : la même sur tous les appareils. Sur iPad ou iPhone, désactive le mode silencieux pour entendre le son.</p>
   </details>
 </div>
 
@@ -133,23 +142,31 @@ const SETS={
 };
 let kind='chiffres',sound=true,deck=[],open=[],lock=false,moves=0,found=0,player=0,score=[0,0];
 
-// ---------- voix ----------
-let voice=null;
-function pickVoice(){
-  try{const vs=speechSynthesis.getVoices().filter(v=>/^fr(-|_|$)/i.test(v.lang));
-    voice=vs.find(v=>/fr-FR/i.test(v.lang)&&/Amélie|Thomas|Google|Audrey|Marie/i.test(v.name))||vs.find(v=>/fr-FR/i.test(v.lang))||vs[0]||null;
-  }catch(e){}
+// ---------- voix enregistrées : un fichier par langue (audio/<langue>.wav) + index des extraits (audio/<langue>.json) ----------
+let actx=null,cur=null;const packs={};
+function ctx(){
+  try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}
+  return actx;
 }
-try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
-function say(txt){
-  if(!sound)return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';if(voice)u.voice=voice;u.rate=.85;u.pitch=1.1;speechSynthesis.speak(u)}catch(e){}
+async function loadLang(l){
+  if(packs[l])return;packs[l]={};const c=ctx();if(!c)return;
+  try{
+    const [idx,ab]=await Promise.all([fetch(`audio/${l}.json`).then(r=>r.json()),fetch(`audio/${l}.wav`).then(r=>r.arrayBuffer())]);
+    const buf=await new Promise((ok,ko)=>c.decodeAudioData(ab,ok,ko));
+    packs[l]={idx,buf};
+  }catch(e){packs[l]=null}
 }
+function play(key){
+  if(!sound)return;const c=ctx(),p=packs[$('lang').value],seg=p&&p.idx&&p.idx[key];if(!c||!seg)return;
+  try{if(cur)cur.stop()}catch(e){}
+  const s=c.createBufferSource();s.buffer=p.buf;s.connect(c.destination);s.start(0,seg[0],seg[1]);cur=s;
+}
+const clip=item=>(kind==='lettres'?'l':'n')+item.k;
 
 // ---------- préférences (pratique, jamais indispensable) ----------
-function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,sound}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,sound}))}catch(e){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('memv-prefs')||'{}');
-  for(const k of ['pairs','mode','casse','color'])if(p[k])$(k).value=p[k];if(p.sound===false)sound=false}catch(e){}}
+  for(const k of ['pairs','mode','casse','color','lang'])if(p[k])$(k).value=p[k];if(p.sound===false)sound=false}catch(e){}}
 
 // ---------- jeu ----------
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -185,15 +202,15 @@ function flip(el){
   if(lock||el.classList.contains('up')||el.classList.contains('done'))return;
   const item=deck[el.dataset.i];
   el.classList.add('up');el.setAttribute('aria-label',`Carte ${item.say}`);open.push(el);
-  say(item.say);
+  play(clip(item));
   if(open.length<2)return;
   moves++;const [a,b]=open,da=deck[a.dataset.i],dbb=deck[b.dataset.i];
   if(da.k===dbb.k){
     found++;score[player]++;open=[];
     setTimeout(()=>{a.classList.add('done');b.classList.add('done')},300);
-    setTimeout(()=>say('Bravo !'),900);
+    if(found<deck.length/2)setTimeout(()=>play('bravo'),900);
     updateStats();
-    if(found===deck.length/2)setTimeout(finish,2200);
+    if(found===deck.length/2)setTimeout(finish,1200);
   }else{
     lock=true;
     setTimeout(()=>{a.classList.add('miss');b.classList.add('miss')},700);
@@ -210,7 +227,7 @@ function finish(){
     $('wt').textContent='Bravo !';
     $('wm').textContent=`Toutes les paires trouvées en ${moves} coups.`;
   }
-  say($('wt').textContent);
+  play($('mode').value==='2'?(score[0]===score[1]?'egalite':score[0]>score[1]?'j1':'j2'):'fini');
   $('win').classList.add('show');$('winAgain').focus();
 }
 function setKind(k){
@@ -228,12 +245,12 @@ $('again').addEventListener('click',newGame);
 $('winAgain').addEventListener('click',newGame);
 for(const id of ['pairs','mode','casse','color'])$(id).addEventListener('change',()=>{savePrefs();newGame()});
 function paintSound(){$('sound').textContent=sound?'Son : oui':'Son : non';$('sound').setAttribute('aria-pressed',String(sound))}
-$('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{speechSynthesis.cancel()}catch(e){};paintSound();savePrefs()});
+$('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{cur&&cur.stop()}catch(e){};paintSound();savePrefs()});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(SETS[h]&&h!==kind)setKind(h)});
 addEventListener('resize',()=>{if(deck.length)$('board').style.setProperty('--cols',cols(deck.length))});
-if(!('speechSynthesis' in window))$('voiceNote').textContent="Ce navigateur ne sait pas lire à voix haute : le jeu marche, mais sans le son.";
+$('lang').addEventListener('change',()=>{savePrefs();loadLang($('lang').value)});
 
-loadPrefs();paintSound();
+loadPrefs();paintSound();loadLang($('lang').value);
 const h=location.hash.slice(1);setKind(SETS[h]?h:'chiffres');
 }
 </script>
