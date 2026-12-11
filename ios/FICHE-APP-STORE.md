@@ -1,4 +1,6 @@
-# Memory qui parle : publier sur l'App Store
+# Pippa : publier sur l'App Store
+
+> **Pas de « Memory »** dans le nom, le sous-titre, les mots-clés, l'icône ni les captures : c'est une marque de Ravensburger (refus Apple 5.2.1 du 11/12/2026). Utiliser « jeu de mémoire », « paires ».
 
 ## Ce qui est prêt
 
@@ -23,8 +25,7 @@
 
 ## Textes de la fiche
 
-**Nom** (30 caractères max) : Memory qui parle
-> Si le nom est déjà pris : « Memory qui parle – Chiffres » ou « Cartes qui parlent ».
+**Nom** (30 caractères max) : Pippa – Cartes qui parlent
 
 **Sous-titre** (30 max) : Chiffres, lettres et syllabes
 
@@ -35,17 +36,17 @@
 **Classification d'âge** : 4+ (aucun contenu sensible)
 
 **Mots-clés** (100 max) :
-`memory,chiffres,lettres,syllabes,alphabet,maternelle,CP,lecture,compter,enfant,jeu éducatif,sons`
+`mémoire,paires,chiffres,lettres,syllabes,maternelle,CP,lecture,compter,enfant,jeu éducatif,sons`
 
 **Texte promotionnel** (170 max) :
 Retourne les cartes, écoute, retrouve les paires ! Un jeu tout simple pour apprendre les chiffres, les lettres et les premiers sons de la lecture.
 
 **Description** :
 ```
-Memory qui parle aide les petits à apprendre les chiffres, les lettres et les syllabes en jouant.
+Pippa aide les petits à apprendre les chiffres, les lettres et les syllabes en jouant.
 
 DEUX JEUX
-• Memory : retourne les cartes et retrouve les paires. Chaque carte dit son nom à voix haute.
+• Mémoire : retourne les cartes et retrouve les paires. Chaque carte dit son nom à voix haute.
 • Trouve le bon : écoute un chiffre, une lettre ou un son (« ba », « mi »…) et touche la bonne carte parmi 2 à 6 choix.
 
 TROIS THÈMES
@@ -77,11 +78,11 @@ PENSÉ POUR LES ENFANTS
 ```
 Jeu éducatif pour enfants, entièrement hors ligne. Aucun compte, aucun achat, aucune publicité, aucun lien externe.
 Le micro est utilisé uniquement dans Réglages > « Enregistrer ma voix », pour qu'un parent enregistre sa voix à la place de la voix du jeu. Les enregistrements restent sur l'appareil.
-Pour tester : Réglages > Langue de la voix, ou les onglets Memory / Trouve le bon et Chiffres / Lettres / Sons.
+Pour tester : Réglages > Langue de la voix, ou les onglets Mémoire / Trouve le bon et Chiffres / Lettres / Sons.
 ```
 
 ## Points d'attention
 
 - **Règle 4.2 (fonctionnalité minimale)** : Apple refuse parfois les apps qui ne sont « qu'un site web dans une app ». Ici, le jeu est embarqué, marche hors ligne, utilise le micro et fait sonner l'iPad même en silencieux, donc ça devrait passer. En cas de refus, on peut ajouter des fonctions natives (sons système, retour haptique…).
 - **Catégorie Enfants** : elle interdit les liens sortants sans contrôle parental. L'app n'en a aucun, et toute navigation vers l'extérieur est bloquée.
-- **Voix** : les voix françaises et anglaises sont générées avec les voix Siri de macOS. Pour un usage commercial, vérifier la licence d'Apple sur l'usage des voix système dans une app distribuée. Si c'est un doute, enregistre toi-même les sons (« Ma voix » montre que ça marche) et je les intègre comme voix par défaut.
+- **Voix (choix fait : on garde les voix Siri)** : les voix françaises et anglaises sont générées avec les voix Siri de macOS. La licence de macOS vise en principe un usage personnel. Si Apple refuse l'app ou te demande de retirer ces voix, il suffira d'enregistrer les sons (« Ma voix ») : je les intègre comme voix par défaut et on renvoie un build.

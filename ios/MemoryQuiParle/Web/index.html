@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Memory qui parle</title>
+<title>Pippa</title>
 <style>
 /* VOICE: joyeux et simple, pour apprendre chiffres et lettres en jouant.
    IDEA: des cartes de couleur posées sur la table, qui disent leur nom quand on les retourne.
@@ -110,9 +110,9 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kin
 <body>
 <div class="wrap">
   <header>
-    <h1 id="title">Memory qui parle</h1>
+    <h1 id="title">Pippa</h1>
     <div class="tabs game" role="tablist" aria-label="Jeu">
-      <button class="tab" role="tab" id="g-memory" aria-selected="true">Memory</button>
+      <button class="tab" role="tab" id="g-memory" aria-selected="true">Mémoire</button>
       <button class="tab" role="tab" id="g-trouve" aria-selected="false">Trouve le bon</button>
     </div>
     <div class="tabs" role="tablist" aria-label="Chiffres ou lettres">
@@ -470,7 +470,7 @@ function apply(g,k){
   game=g;kind=k;document.body.dataset.game=g;document.body.dataset.kind=k;
   for(const t of ['chiffres','lettres','sons'])$('t-'+t).setAttribute('aria-selected',String(t===k));
   for(const t of ['memory','trouve'])$('g-'+t).setAttribute('aria-selected',String(t===g));
-  $('title').textContent=g==='trouve'?'Trouve le bon':'Memory qui parle';
+  $('title').textContent=g==='trouve'?'Trouve le bon':'Pippa';
   const hash=(g==='trouve'?'trouve-':'')+k;
   if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash);
   $('caseRow').hidden=k==='chiffres';
