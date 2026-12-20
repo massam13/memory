@@ -81,9 +81,18 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
 @media(prefers-reduced-motion:reduce){.qo.yes,.qo.bad,.qt.reveal{animation:none}}
 .qo.no{opacity:.2;scale:.9;cursor:default}
 .qo:focus-visible,.qt:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kind=chiffres]) .qc,body:not([data-kind=sons]) .qs{display:none!important}
+body:not([data-game=trouve]) .q-only,body:not([data-game=memory]) .m-only,body:not([data-game=range]) .r-only,body[data-game=range] #t-sons,body:not([data-kind=chiffres]) .rc,body:not([data-kind=chiffres]) .qc,body:not([data-kind=sons]) .qs{display:none!important}
 .tabs.game{background:var(--ink)}.tabs.game .tab{color:var(--bg)}.tabs.game .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.c,.qo{transition:none}}
+/* Range */
+#range{max-width:900px;margin:0 auto;display:grid;gap:clamp(14px,3vw,26px);justify-items:center}
+#rslots,#rcards{display:grid;gap:clamp(6px,1.6vw,14px);grid-template-columns:repeat(var(--n,4),minmax(0,1fr));width:100%;max-width:calc(var(--n,4) * 150px)}
+.rs{aspect-ratio:1;border-radius:16px;border:4px dashed var(--line);background:var(--soft);display:grid;place-items:center;position:relative}
+.rs.next{border-color:var(--ink);animation:pulse 1.2s infinite}
+.rs .qo{position:absolute;inset:-4px;display:grid;place-items:center;cursor:default;animation:pop .5s cubic-bezier(.2,.8,.3,1.4)}
+.rs .qo.yes{animation:pop .6s cubic-bezier(.2,.8,.3,1.4)}
+#rcards .qo.gone{opacity:0;scale:.6;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.rs.next,.rs .qo{animation:none}}
 .rec{position:fixed;inset:0;background:var(--bg);z-index:6;overflow:auto;display:none}
 .rec.show{display:block}
 .rec p{max-width:70ch}
@@ -114,6 +123,7 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kin
     <div class="tabs game" role="tablist" aria-label="Jeu">
       <button class="tab" role="tab" id="g-memory" aria-selected="true">Mémoire</button>
       <button class="tab" role="tab" id="g-trouve" aria-selected="false">Trouve le bon</button>
+      <button class="tab" role="tab" id="g-range" aria-selected="false">Range</button>
     </div>
     <div class="tabs" role="tablist" aria-label="Chiffres ou lettres">
       <button class="tab" role="tab" id="t-chiffres" aria-selected="true">Chiffres</button>
@@ -138,6 +148,12 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kin
     <div id="qopts"></div>
   </section>
 
+  <section id="range" hidden aria-label="Range dans l'ordre">
+    <div id="rslots" aria-label="Cases à remplir dans l'ordre"></div>
+    <p class="qhint" id="rhint"></p>
+    <div id="rcards"></div>
+  </section>
+
   <section class="panel" id="settings" hidden aria-label="Réglages">
     <div class="row" style="margin:0;justify-content:space-between"><b style="font-size:20px">Réglages</b><button class="btn" id="closeSet" type="button">Jouer</button></div>
     <div class="row q-only">
@@ -156,6 +172,18 @@ body[data-game=memory] .q-only,body[data-game=trouve] .m-only,body:not([data-kin
       </select>
       <label for="qmax" class="qc">Chiffres de 0 à</label>
       <select id="qmax" class="qc"><option value="3">3</option><option value="5">5</option><option value="9" selected>9</option><option value="10">10</option><option value="20">20</option></select>
+    </div>
+    <div class="row r-only">
+      <label for="rnum">Nombre de cartes</label>
+      <select id="rnum"><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="8">8</option></select>
+      <label for="rtotal">Manches</label>
+      <select id="rtotal"><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option></select>
+    </div>
+    <div class="row r-only">
+      <label for="rorder">Cartes</label>
+      <select id="rorder"><option value="suite" selected>Qui se suivent (3 4 5 6)</option><option value="hasard">Au hasard (2 5 7 9)</option></select>
+      <label for="rmax" class="rc">Chiffres de 0 à</label>
+      <select id="rmax" class="rc"><option value="5">5</option><option value="9" selected>9</option><option value="10">10</option><option value="20">20</option></select>
     </div>
     <div class="row m-only">
       <label for="pairs">Nombre de paires</label>
@@ -321,9 +349,9 @@ function closeRec(){
 const clip=item=>(kind==='lettres'?'l':kind==='sons'?'s':'n')+item.k;
 
 // ---------- préférences (pratique, jamais indispensable) ----------
-function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,qson:$('qson').value,sound}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('memv-prefs',JSON.stringify({pairs:$('pairs').value,mode:$('mode').value,casse:$('casse').value,color:$('color').value,lang:$('lang').value,qchoices:$('qchoices').value,qtotal:$('qtotal').value,qmode:$('qmode').value,qmax:$('qmax').value,qson:$('qson').value,rnum:$('rnum').value,rtotal:$('rtotal').value,rorder:$('rorder').value,rmax:$('rmax').value,sound}))}catch(e){}}
 function loadPrefs(){try{const p=JSON.parse(localStorage.getItem('memv-prefs')||'{}');
-  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson']){
+  for(const k of ['pairs','mode','casse','color','lang','qchoices','qtotal','qmode','qmax','qson','rnum','rtotal','rorder','rmax']){
     const el=$(k),def=el.value;if(p[k])el.value=p[k];
     if(!el.value)el.value=def; // valeur enregistrée qui n'existe plus : on garde le défaut
   }if(p.sound===false)sound=false}catch(e){}}
@@ -463,23 +491,76 @@ function finishQuiz(){
   $('wm').textContent=`${q.ok} sur ${q.total} trouvés du premier coup.`;
   play('fini');$('win').classList.add('show');$('winAgain').focus();
 }
-function restart(){game==='trouve'?newQuiz():newGame()}
+// ---------- Range : toucher les cartes dans l'ordre ----------
+let r={round:0,total:5,clean:0,seq:[],next:0,miss:false,locked:false};
+function newRange(){
+  $('win').classList.remove('show');
+  r={round:0,total:+$('rtotal').value||5,clean:0,seq:[],next:0,miss:false,locked:false};
+  nextRange();
+}
+function nextRange(){
+  if(r.round>=r.total)return finishRange();
+  r.round++;r.next=0;r.miss=false;r.locked=false;
+  const p=kind==='chiffres'?SETS.chiffres.slice(0,+$('rmax').value+1):SETS.lettres;
+  const n=Math.min(+$('rnum').value||4,p.length);
+  let seq;
+  if($('rorder').value==='suite'){const s=Math.floor(Math.random()*(p.length-n+1));seq=p.slice(s,s+n)}
+  else seq=shuffle(p.slice()).slice(0,n).sort((a,b)=>p.indexOf(a)-p.indexOf(b));
+  r.seq=seq;
+  let cards;do{cards=shuffle(seq.slice())}while(n>1&&cards.every((c,i)=>c===seq[i]));
+  $('rslots').style.setProperty('--n',n);$('rcards').style.setProperty('--n',n);
+  $('rslots').innerHTML=seq.map((_,i)=>`<div class="rs${i?'':' next'}" aria-label="Case ${i+1}"></div>`).join('');
+  $('rcards').innerHTML=cards.map(o=>`<button class="qo" type="button" data-k="${o.k}" style="background:${colorOf(o)}"><span>${label(o)}</span></button>`).join('');
+  $('rhint').textContent=kind==='chiffres'?'Touche les cartes du plus petit au plus grand.':"Touche les lettres dans l'ordre de l'alphabet.";
+  updateRangeStats();
+}
+function updateRangeStats(){
+  $('p1').textContent=`Manche ${r.round}/${r.total}`;$('p2').textContent=`Sans faute : ${r.clean}`;
+  $('p1').classList.remove('on');$('p2').classList.remove('on');
+}
+function pickRange(b){
+  if(r.locked||b.classList.contains('gone')||b.classList.contains('bad'))return;
+  const item=SETS[kind].find(x=>x.k===b.dataset.k);
+  play(clip(item));
+  if(item!==r.seq[r.next]){
+    r.miss=true;b.classList.add('bad');setTimeout(()=>b.classList.remove('bad'),650);return;
+  }
+  const slots=$('rslots').children,slot=slots[r.next];
+  b.classList.add('gone');b.tabIndex=-1;
+  slot.classList.remove('next');slot.setAttribute('aria-label',`Case ${r.next+1} : ${item.k}`);
+  slot.innerHTML=`<div class="qo" style="background:${colorOf(item)}"><span>${label(item)}</span></div>`;
+  r.next++;
+  if(r.next<r.seq.length){slots[r.next].classList.add('next');return}
+  r.locked=true;if(!r.miss)r.clean++;updateRangeStats();
+  for(const s of slots){const c=s.firstChild;c.classList.add('yes')}
+  burst(slots[slots.length-1].firstChild);
+  setTimeout(()=>play('bravo'),700);
+  setTimeout(nextRange,2300);
+}
+function finishRange(){
+  $('wt').textContent='Bravo !';
+  $('wm').textContent=`${r.clean} manche${r.clean>1?'s':''} sur ${r.total} sans faute.`;
+  play('fini');$('win').classList.add('show');$('winAgain').focus();
+}
+function restart(){game==='trouve'?newQuiz():game==='range'?newRange():newGame()}
 
 // ---------- navigation : #chiffres, #lettres, #trouve-chiffres, #trouve-lettres ----------
 function apply(g,k){
+  if(g==='range'&&k==='sons')k='chiffres';
   game=g;kind=k;document.body.dataset.game=g;document.body.dataset.kind=k;
   for(const t of ['chiffres','lettres','sons'])$('t-'+t).setAttribute('aria-selected',String(t===k));
-  for(const t of ['memory','trouve'])$('g-'+t).setAttribute('aria-selected',String(t===g));
-  $('title').textContent=g==='trouve'?'Trouve le bon':'Pippa';
-  const hash=(g==='trouve'?'trouve-':'')+k;
+  for(const t of ['memory','trouve','range'])$('g-'+t).setAttribute('aria-selected',String(t===g));
+  $('title').textContent=g==='trouve'?'Trouve le bon':g==='range'?"Range dans l'ordre":'Pippa';
+  const hash=(g==='memory'?'':g+'-')+k;
   if(location.hash!=='#'+hash)history.replaceState(null,'','#'+hash);
   $('caseRow').hidden=k==='chiffres';
   showSettings(false);
   newGame(); // prépare aussi le plateau memory et les libellés des réglages
   if(g==='trouve')newQuiz();
+  if(g==='range')newRange();
 }
 function route(){
-  const h=location.hash.slice(1),g=h.startsWith('trouve-')?'trouve':h?'memory':game,k=h.replace('trouve-','');
+  const h=location.hash.slice(1),g=h.startsWith('trouve-')?'trouve':h.startsWith('range-')?'range':h?'memory':game,k=h.replace(/^(trouve|range)-/,'');
   apply(g,SETS[k]?k:kind);
 }
 function setKind(k){apply(game,k)}
@@ -490,18 +571,20 @@ $('t-chiffres').addEventListener('click',()=>setKind('chiffres'));
 $('t-lettres').addEventListener('click',()=>setKind('lettres'));
 $('t-sons').addEventListener('click',()=>setKind('sons'));
 function showSettings(on){
-  $('settings').hidden=!on;$('board').hidden=on||game!=='memory';$('quiz').hidden=on||game!=='trouve';
+  $('settings').hidden=!on;$('board').hidden=on||game!=='memory';$('quiz').hidden=on||game!=='trouve';$('range').hidden=on||game!=='range';
   $('openSet').setAttribute('aria-expanded',String(on));$('openSet').hidden=on;scrollTo(0,0);
 }
 $('g-memory').addEventListener('click',()=>apply('memory',kind));
 $('g-trouve').addEventListener('click',()=>apply('trouve',kind));
+$('g-range').addEventListener('click',()=>apply('range',kind));
+$('rcards').addEventListener('click',e=>{const b=e.target.closest('.qo');if(b)pickRange(b)});
 $('qopts').addEventListener('click',e=>{const b=e.target.closest('.qo');if(b)answer(b)});
 $('qtarget').addEventListener('click',()=>{if(q.target)play(clip(q.target))});
 $('openSet').addEventListener('click',()=>showSettings(true));
 $('closeSet').addEventListener('click',()=>showSettings(false));
 $('again').addEventListener('click',()=>{showSettings(false);restart()});
 $('winAgain').addEventListener('click',restart);
-for(const id of ['pairs','mode','casse','color','qchoices','qtotal','qmode','qmax','qson'])$(id).addEventListener('change',()=>{savePrefs();restart()});
+for(const id of ['pairs','mode','casse','color','qchoices','qtotal','qmode','qmax','qson','rnum','rtotal','rorder','rmax'])$(id).addEventListener('change',()=>{savePrefs();restart()});
 function paintSound(){$('sound').textContent=sound?'Son : oui':'Son : non';$('sound').setAttribute('aria-pressed',String(sound))}
 $('sound').addEventListener('click',()=>{sound=!sound;if(!sound)try{cur&&cur.stop()}catch(e){};paintSound();savePrefs()});
 addEventListener('hashchange',route);
